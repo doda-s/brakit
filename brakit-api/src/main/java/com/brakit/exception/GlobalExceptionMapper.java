@@ -15,6 +15,7 @@ import com.brakit.member.service.exception.MemberNotFound;
 import com.brakit.team.service.exception.TeamNameAlreadyTaken;
 import com.brakit.team.service.exception.TeamNotFound;
 import com.brakit.team.service.exception.TournamentFull;
+import com.brakit.tournament.service.exception.InvalidForfeitScore;
 import com.brakit.tournament.service.exception.NotTournamentCreator;
 import com.brakit.tournament.service.exception.NotTournamentOwner;
 import com.brakit.tournament.service.exception.TeamCountLimitBelowTeamCount;
@@ -63,6 +64,14 @@ public class GlobalExceptionMapper {
 		return RestResponse.status(
 			RestResponse.Status.NOT_FOUND,
 			new ErrorResponse(404, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper
+	public RestResponse<ErrorResponse> mapInvalidForfeitScore(InvalidForfeitScore e) {
+		return RestResponse.status(
+			RestResponse.Status.BAD_REQUEST,
+			new ErrorResponse(400, e.getMessage())
 		);
 	}
 

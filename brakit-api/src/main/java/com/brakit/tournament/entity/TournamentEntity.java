@@ -5,6 +5,9 @@ import java.util.Set;
 
 import org.hibernate.annotations.BatchSize;
 
+import com.brakit.tournament.model.TiebreakMode;
+import com.brakit.tournament.model.TournamentFormat;
+import com.brakit.tournament.model.TournamentStatus;
 import com.brakit.tournament.model.TournamentVisibility;
 
 import jakarta.persistence.CollectionTable;
@@ -27,6 +30,13 @@ public class TournamentEntity {
 	@Column(nullable = false) private String description;
 	@Column(nullable = false) @Enumerated(EnumType.STRING) private TournamentVisibility visibility;
 	@Column(nullable = false) private int teamCountLimit;
+	@Column(nullable = false) @Enumerated(EnumType.STRING) private TournamentFormat format;
+	@Column(nullable = false) private int pointsPerWin;
+	@Column(nullable = false) private int forfeitWinnerScore;
+	@Column(nullable = false) private int forfeitLoserScore;
+	@Column(nullable = false) @Enumerated(EnumType.STRING) private TiebreakMode tiebreakMode;
+	@Column(nullable = false) private int matchDurationSeconds;
+	@Column(nullable = false) @Enumerated(EnumType.STRING) private TournamentStatus status;
 	@Column(nullable = false) private Long ownerId;
 	// Batched so a page of tournaments loads its co-owners in one query (100 is the largest page size)
 	@ElementCollection
@@ -43,6 +53,13 @@ public class TournamentEntity {
 		String description,
 		TournamentVisibility visibility,
 		int teamCountLimit,
+		TournamentFormat format,
+		int pointsPerWin,
+		int forfeitWinnerScore,
+		int forfeitLoserScore,
+		TiebreakMode tiebreakMode,
+		int matchDurationSeconds,
+		TournamentStatus status,
 		Long ownerId,
 		Set<Long> coOwnerIds
 	) {
@@ -51,6 +68,13 @@ public class TournamentEntity {
 		this.description = description;
 		this.visibility = visibility;
 		this.teamCountLimit = teamCountLimit;
+		this.format = format;
+		this.pointsPerWin = pointsPerWin;
+		this.forfeitWinnerScore = forfeitWinnerScore;
+		this.forfeitLoserScore = forfeitLoserScore;
+		this.tiebreakMode = tiebreakMode;
+		this.matchDurationSeconds = matchDurationSeconds;
+		this.status = status;
 		this.ownerId = ownerId;
 		this.coOwnerIds = new HashSet<>(coOwnerIds);
 	}
@@ -93,6 +117,62 @@ public class TournamentEntity {
 
 	public void setTeamCountLimit(int teamCountLimit) {
 		this.teamCountLimit = teamCountLimit;
+	}
+
+	public TournamentFormat getFormat() {
+		return format;
+	}
+
+	public void setFormat(TournamentFormat format) {
+		this.format = format;
+	}
+
+	public int getPointsPerWin() {
+		return pointsPerWin;
+	}
+
+	public void setPointsPerWin(int pointsPerWin) {
+		this.pointsPerWin = pointsPerWin;
+	}
+
+	public int getForfeitWinnerScore() {
+		return forfeitWinnerScore;
+	}
+
+	public void setForfeitWinnerScore(int forfeitWinnerScore) {
+		this.forfeitWinnerScore = forfeitWinnerScore;
+	}
+
+	public int getForfeitLoserScore() {
+		return forfeitLoserScore;
+	}
+
+	public void setForfeitLoserScore(int forfeitLoserScore) {
+		this.forfeitLoserScore = forfeitLoserScore;
+	}
+
+	public TiebreakMode getTiebreakMode() {
+		return tiebreakMode;
+	}
+
+	public void setTiebreakMode(TiebreakMode tiebreakMode) {
+		this.tiebreakMode = tiebreakMode;
+	}
+
+	public int getMatchDurationSeconds() {
+		return matchDurationSeconds;
+	}
+
+	public void setMatchDurationSeconds(int matchDurationSeconds) {
+		this.matchDurationSeconds = matchDurationSeconds;
+	}
+
+	public TournamentStatus getStatus() {
+		return status;
+	}
+
+	public void setStatus(TournamentStatus status) {
+		this.status = status;
 	}
 
 	public Long getOwnerId() {
