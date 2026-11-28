@@ -2,6 +2,7 @@ package com.brakit.match.model;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 public class Match {
@@ -106,7 +107,7 @@ public class Match {
 		this.status = MatchStatus.IN_PROGRESS;
 		this.durationSeconds = durationSeconds;
 		this.timerElapsedMs = 0;
-		this.timerRunningSince = now;
+		this.timerRunningSince = toTimerPrecision(now);
 	}
 
 	public void setScore(int team1Score, int team2Score) {
@@ -132,14 +133,30 @@ public class Match {
 		this.status = MatchStatus.FINISHED;
 		this.winnerId = winnerId;
 		this.resultType = resultType;
-		stopTimer(now);
+		if (isTimerRunning()) {
+			pauseTimer(now);
+		}
 	}
 
-	private void stopTimer(Instant now) {
-		if (timerRunningSince != null) {
-			this.timerElapsedMs += Duration.between(timerRunningSince, now).toMillis();
-			this.timerRunningSince = null;
-		}
+	public boolean isTimerRunning() {
+		return timerRunningSince != null;
+	}
+
+	// Banks the time run since the last start or resume; the running time is always
+	// timerElapsedMs + (now - timerRunningSince), so clients compute it without a server tick
+	public void pauseTimer(Instant now) {
+		this.timerElapsedMs += Duration.between(timerRunningSince, now).toMillis();
+		this.timerRunningSince = null;
+	}
+
+	public void resumeTimer(Instant now) {
+		this.timerRunningSince = toTimerPrecision(now);
+	}
+
+	// The timer counts milliseconds; truncating also keeps the instant identical before and after the
+	// database round trip, which would otherwise drop the nanoseconds past the microsecond
+	private static Instant toTimerPrecision(Instant instant) {
+		return instant.truncatedTo(ChronoUnit.MILLIS);
 	}
 
 	public void placeTeam(int side, Long teamId) {
