@@ -1,19 +1,19 @@
 package com.brakit.tournament.dto.request;
 
-import java.util.Set;
-
-import com.brakit.tournament.model.Tournament;
+import com.brakit.tournament.model.TournamentUpdate;
 
 public class UpdateTournamentRequestMapper {
-	public static Tournament toModel(Long id, UpdateTournamentRequest request) {
-		return new Tournament(
-			id,
-			request.name().orElse(null),
-			request.description().orElse(null),
-			request.visibility().orElse(null),
-			request.teamCountLimit().orElse(0),
-			null,
-			// Co-owners are managed through their own endpoints and never merged from an update
-			Set.of());
+	public static TournamentUpdate toModel(UpdateTournamentRequest request) {
+		return new TournamentUpdate(
+			request.name(),
+			request.description(),
+			request.visibility(),
+			request.teamCountLimit(),
+			request.format(),
+			request.pointsPerWin(),
+			request.forfeitWinnerScore(),
+			request.forfeitLoserScore(),
+			request.tiebreakMode(),
+			request.matchDurationSeconds());
 	}
 }

@@ -10,6 +10,8 @@ public class Tournament {
 	private String description;
 	private TournamentVisibility visibility;
 	private int teamCountLimit;
+	private TournamentSettings settings;
+	private TournamentStatus status;
 	private Long ownerId;
 	private Set<Long> coOwnerIds;
 
@@ -19,6 +21,8 @@ public class Tournament {
 		String description,
 		TournamentVisibility visibility,
 		int teamCountLimit,
+		TournamentSettings settings,
+		TournamentStatus status,
 		Long ownerId,
 		Set<Long> coOwnerIds
 	) {
@@ -27,6 +31,8 @@ public class Tournament {
 		this.description = description;
 		this.visibility = visibility;
 		this.teamCountLimit = teamCountLimit;
+		this.settings = settings;
+		this.status = status;
 		this.ownerId = ownerId;
 		this.coOwnerIds = new HashSet<>(coOwnerIds);
 	}
@@ -71,6 +77,22 @@ public class Tournament {
 		this.teamCountLimit = teamCountLimit;
 	}
 
+	public TournamentSettings getSettings() {
+		return settings;
+	}
+
+	public void setSettings(TournamentSettings settings) {
+		this.settings = settings;
+	}
+
+	public TournamentStatus getStatus() {
+		return status;
+	}
+
+	public void setStatus(TournamentStatus status) {
+		this.status = status;
+	}
+
 	public Long getOwnerId() {
 		return ownerId;
 	}
@@ -88,9 +110,11 @@ public class Tournament {
 		String description,
 		TournamentVisibility visibility,
 		int teamCountLimit,
+		TournamentSettings settings,
 		Long ownerId
 	) {
-		return new Tournament(null, name, description, visibility, teamCountLimit, ownerId, Set.of());
+		return new Tournament(null, name, description, visibility, teamCountLimit, settings,
+				TournamentStatus.SCHEDULED, ownerId, Set.of());
 	}
 
 	public boolean isCreatedBy(Long userId) {
@@ -126,11 +150,19 @@ public class Tournament {
 		return coOwnerIds.remove(userId);
 	}
 
-	public Tournament merge(Tournament t) {
-		this.name = t.name != null? t.name : this.name;
-		this.description = t.description != null? t.description : this.description;
-		this.visibility = t.visibility != null? t.visibility : this.visibility;
-		this.teamCountLimit = t.teamCountLimit > 0? t.teamCountLimit : this.teamCountLimit;
+	public Tournament apply(TournamentUpdate update) {
+		this.name = update.name().orElse(name);
+		this.description = update.description().orElse(description);
+		this.visibility = update.visibility().orElse(visibility);
+		this.teamCountLimit = update.teamCountLimit().orElse(teamCountLimit);
+		// Rebuilt as a whole so the forfeit score is checked against the fields that weren't sent
+		this.settings = new TournamentSettings(
+			update.format().orElse(settings.format()),
+			update.pointsPerWin().orElse(settings.pointsPerWin()),
+			update.forfeitWinnerScore().orElse(settings.forfeitWinnerScore()),
+			update.forfeitLoserScore().orElse(settings.forfeitLoserScore()),
+			update.tiebreakMode().orElse(settings.tiebreakMode()),
+			update.matchDurationSeconds().orElse(settings.matchDurationSeconds()));
 		return this;
 	}
 }

@@ -47,7 +47,7 @@ public class TournamentService {
 	public TournamentResponse updateTournament(Long id, UpdateTournamentRequest request, Long userId) {
 		// Locked so a team created concurrently can't push the count past a lowered limit
 		var model = getManagedForUpdate(id, userId)
-				.merge(UpdateTournamentRequestMapper.toModel(id, request));
+				.apply(UpdateTournamentRequestMapper.toModel(request));
 		var teamCount = teamRepository.countInTournament(id);
 		if (teamCount > model.getTeamCountLimit()) {
 			throw new TeamCountLimitBelowTeamCount(model.getTeamCountLimit(), teamCount);
