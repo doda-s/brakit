@@ -128,4 +128,20 @@ public class MatchResource {
 		var response = matchControlService.correctResult(tournamentId, matchId, request, currentUser.requireId());
 		return Response.status(Response.Status.OK).entity(response).build();
 	}
+
+	@POST()
+	@Authenticated
+	@Path("/{matchId}/timer/pause")
+	public Response pauseTimer(@PathParam("tournamentId") Long tournamentId, @PathParam("matchId") Long matchId) {
+		var response = matchControlService.pauseTimer(tournamentId, matchId, currentUser.requireId());
+		return Response.status(Response.Status.OK).entity(response).build();
+	}
+
+	@POST()
+	@Authenticated
+	@Path("/{matchId}/timer/resume")
+	public Response resumeTimer(@PathParam("tournamentId") Long tournamentId, @PathParam("matchId") Long matchId) {
+		var response = matchControlService.resumeTimer(tournamentId, matchId, currentUser.requireId());
+		return Response.status(Response.Status.OK).entity(response).build();
+	}
 }

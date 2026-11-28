@@ -108,6 +108,29 @@ public class MatchControlService {
 		return respond(decide(tournament, match, match.opponentOf(teamId), ResultType.DISQUALIFICATION));
 	}
 
+	// RN12: the timer only runs while the match is in progress, and ends frozen when it finishes
+	@Transactional
+	public MatchResponse pauseTimer(Long tournamentId, Long matchId, Long userId) {
+		tournamentService.getManagedForUpdate(tournamentId, userId);
+		var match = getInProgress(tournamentId, matchId);
+		if (!match.isTimerRunning()) {
+			throw InvalidMatchState.timerAlreadyPaused(matchId);
+		}
+		match.pauseTimer(Instant.now());
+		return respond(match);
+	}
+
+	@Transactional
+	public MatchResponse resumeTimer(Long tournamentId, Long matchId, Long userId) {
+		tournamentService.getManagedForUpdate(tournamentId, userId);
+		var match = getInProgress(tournamentId, matchId);
+		if (match.isTimerRunning()) {
+			throw InvalidMatchState.timerAlreadyRunning(matchId);
+		}
+		match.resumeTimer(Instant.now());
+		return respond(match);
+	}
+
 	// RN08: allowed until the next match starts; the new winner takes the previous one's slot there
 	@Transactional
 	public MatchResponse correctResult(Long tournamentId, Long matchId, ResultRequest request, Long userId) {

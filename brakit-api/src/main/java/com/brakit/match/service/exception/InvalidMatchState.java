@@ -40,6 +40,14 @@ public class InvalidMatchState extends RuntimeException {
 			"Match %s is tied and the tournament breaks ties manually; adjust the score or declare the winner.".formatted(matchId));
 	}
 
+	public static InvalidMatchState timerAlreadyPaused(Long matchId) {
+		return new InvalidMatchState("The timer of match %s is already paused.".formatted(matchId));
+	}
+
+	public static InvalidMatchState timerAlreadyRunning(Long matchId) {
+		return new InvalidMatchState("The timer of match %s is already running.".formatted(matchId));
+	}
+
 	public static InvalidMatchState negativeScore(Long matchId) {
 		return new InvalidMatchState("The score of match %s can't go below zero.".formatted(matchId));
 	}
