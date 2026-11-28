@@ -150,6 +150,18 @@ public class Tournament {
 		return coOwnerIds.remove(userId);
 	}
 
+	// Whether this update keeps everything that is frozen once the bracket exists (RN05)
+	public boolean keepsBracketRules(TournamentUpdate update) {
+		var before = new Tournament(id, name, description, visibility, teamCountLimit, settings, status, ownerId, coOwnerIds);
+		var after = before.apply(update);
+		return after.teamCountLimit == teamCountLimit && after.settings.hasSameResultRulesAs(settings);
+	}
+
+	public Tournament resetToScheduled() {
+		this.status = TournamentStatus.SCHEDULED;
+		return this;
+	}
+
 	public Tournament apply(TournamentUpdate update) {
 		this.name = update.name().orElse(name);
 		this.description = update.description().orElse(description);
