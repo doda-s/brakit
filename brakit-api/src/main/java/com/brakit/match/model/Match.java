@@ -1,6 +1,8 @@
 package com.brakit.match.model;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 
 public class Match {
 	private Long id;
@@ -64,6 +66,80 @@ public class Match {
 		var winnerId = team1Id != null ? team1Id : team2Id;
 		return new Match(null, tournamentId, round, position, team1Id, team2Id, 0, 0,
 				MatchStatus.FINISHED, winnerId, ResultType.BYE, false, null, 0, null);
+	}
+
+	public boolean hasBothTeams() {
+		return team1Id != null && team2Id != null;
+	}
+
+	public boolean hasTeam(Long teamId) {
+		return teamId != null && (teamId.equals(team1Id) || teamId.equals(team2Id));
+	}
+
+	// The other team of the match; teamId must be one of its teams
+	public Long opponentOf(Long teamId) {
+		return teamId.equals(team1Id) ? team2Id : team1Id;
+	}
+
+	public int scoreOf(Long teamId) {
+		return teamId.equals(team1Id) ? team1Score : team2Score;
+	}
+
+	public boolean isTied() {
+		return team1Score == team2Score;
+	}
+
+	// The team ahead on the score, empty while tied
+	public Optional<Long> leaderId() {
+		if (isTied()) {
+			return Optional.empty();
+		}
+		return Optional.of(team1Score > team2Score ? team1Id : team2Id);
+	}
+
+	public boolean isBye() {
+		return resultType == ResultType.BYE;
+	}
+
+	// Starts the timer, with the tournament's match duration at this moment as its reference (RN12)
+	public void start(Instant now, int durationSeconds) {
+		this.status = MatchStatus.IN_PROGRESS;
+		this.durationSeconds = durationSeconds;
+		this.timerElapsedMs = 0;
+		this.timerRunningSince = now;
+	}
+
+	public void setScore(int team1Score, int team2Score) {
+		this.team1Score = team1Score;
+		this.team2Score = team2Score;
+	}
+
+	// Sets the score from the winner's and loser's points
+	public void setScore(Long winnerId, DecisionScore score) {
+		if (winnerId.equals(team1Id)) {
+			setScore(score.winner(), score.loser());
+		} else {
+			setScore(score.loser(), score.winner());
+		}
+	}
+
+	public void enterOvertime() {
+		this.overtime = true;
+	}
+
+	// Records the result and freezes the timer; overtime stays set, recording that the match went to it
+	public void finish(Long winnerId, ResultType resultType, Instant now) {
+		this.status = MatchStatus.FINISHED;
+		this.winnerId = winnerId;
+		this.resultType = resultType;
+		stopTimer(now);
+	}
+
+	private void stopTimer(Instant now) {
+		if (timerRunningSince != null) {
+			this.timerElapsedMs += Duration.between(timerRunningSince, now).toMillis();
+			this.timerRunningSince = null;
+		}
 	}
 
 	public void placeTeam(int side, Long teamId) {

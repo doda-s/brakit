@@ -36,6 +36,21 @@ public class MatchRepository implements PanacheRepository<MatchEntity> {
 				.toList();
 	}
 
+	public Optional<Match> getAt(Long tournamentId, int round, int position) {
+		var entity = this.find("tournamentId = ?1 and round = ?2 and position = ?3", tournamentId, round, position)
+				.firstResultOptional();
+		return entity.map(MatchMapper::toModel);
+	}
+
+	// The number of rounds of the tournament's bracket, i.e. the final's round; 0 without a bracket
+	public int roundCount(Long tournamentId) {
+		var max = this.getEntityManager()
+				.createQuery("select max(m.round) from MatchEntity m where m.tournamentId = :tournamentId", Integer.class)
+				.setParameter("tournamentId", tournamentId)
+				.getSingleResult();
+		return max != null ? max : 0;
+	}
+
 	// A tournament's bracket exists while it has matches
 	public boolean existsInTournament(Long tournamentId) {
 		return this.count("tournamentId", tournamentId) > 0;

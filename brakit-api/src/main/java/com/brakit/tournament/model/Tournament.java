@@ -157,6 +157,20 @@ public class Tournament {
 		return after.teamCountLimit == teamCountLimit && after.settings.hasSameResultRulesAs(settings);
 	}
 
+	// RN03: the tournament is under way once a match starts or is decided by the owners
+	public Tournament markInProgress() {
+		if (status == TournamentStatus.SCHEDULED) {
+			this.status = TournamentStatus.IN_PROGRESS;
+		}
+		return this;
+	}
+
+	// RN03: the final is over
+	public Tournament finish() {
+		this.status = TournamentStatus.FINISHED;
+		return this;
+	}
+
 	public Tournament resetToScheduled() {
 		this.status = TournamentStatus.SCHEDULED;
 		return this;
