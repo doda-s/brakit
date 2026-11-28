@@ -14,9 +14,12 @@ import com.brakit.coowner.service.exception.CoOwnerNotFound;
 import com.brakit.match.service.exception.BracketAlreadyGenerated;
 import com.brakit.match.service.exception.BracketLocked;
 import com.brakit.match.service.exception.BracketNotGenerated;
+import com.brakit.match.service.exception.IncoherentResult;
+import com.brakit.match.service.exception.InvalidMatchState;
 import com.brakit.match.service.exception.MatchNotFound;
 import com.brakit.match.service.exception.NotEnoughTeams;
 import com.brakit.match.service.exception.TeamInMatchInProgress;
+import com.brakit.match.service.exception.TeamNotInMatch;
 import com.brakit.member.service.exception.MemberNotFound;
 import com.brakit.team.service.exception.TeamNameAlreadyTaken;
 import com.brakit.team.service.exception.TeamNotFound;
@@ -89,13 +92,23 @@ public class GlobalExceptionMapper {
 		);
 	}
 
-	// Bracket state conflicts: generated twice, reset without one, too few teams, frozen changes
+	@ServerExceptionMapper({ TeamNotInMatch.class, IncoherentResult.class })
+	public RestResponse<ErrorResponse> mapInvalidMatchRequest(RuntimeException e) {
+		return RestResponse.status(
+			RestResponse.Status.BAD_REQUEST,
+			new ErrorResponse(400, e.getMessage())
+		);
+	}
+
+	// Bracket and match state conflicts: generated twice, reset without one, too few teams, frozen
+	// changes, and match actions that its current state doesn't allow
 	@ServerExceptionMapper({
 		BracketAlreadyGenerated.class,
 		BracketNotGenerated.class,
 		NotEnoughTeams.class,
 		BracketLocked.class,
-		TeamInMatchInProgress.class
+		TeamInMatchInProgress.class,
+		InvalidMatchState.class
 	})
 	public RestResponse<ErrorResponse> mapBracketConflict(RuntimeException e) {
 		return RestResponse.status(

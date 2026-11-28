@@ -420,18 +420,31 @@ class TournamentResourceTest {
 			.get("/api/tournaments")
 		.then()
 			.statusCode(200)
-			.body("content.id", hasItems((int) publicId))
-			.body("content.id", not(hasItems((int) privateId)))
 			.body("content.visibility", everyItem(equalTo("PUBLIC")));
 
+		// Other test classes create many tournaments, so look where the newest ones sit: the list is
+		// ordered by id, and the private tournament, the newest, is hidden from anyone but its owner
+		int anonymousTotal = given().get("/api/tournaments").then().extract().jsonPath().getInt("totalElements");
 		given()
-			.auth().oauth2(otherToken)
-			.queryParam("size", 100)
+			.queryParam("page", anonymousTotal - 1)
+			.queryParam("size", 1)
 		.when()
 			.get("/api/tournaments")
 		.then()
 			.statusCode(200)
-			.body("content.id", not(hasItems((int) privateId)));
+			.body("content.id", contains((int) publicId));
+
+		int strangerTotal = given().auth().oauth2(otherToken)
+			.get("/api/tournaments").then().extract().jsonPath().getInt("totalElements");
+		given()
+			.auth().oauth2(otherToken)
+			.queryParam("page", strangerTotal - 1)
+			.queryParam("size", 1)
+		.when()
+			.get("/api/tournaments")
+		.then()
+			.statusCode(200)
+			.body("content.id", contains((int) publicId));
 
 		// The list is ordered by id, so the newest tournaments sit on the last page
 		int total = authenticated()
