@@ -3,6 +3,7 @@ package com.brakit.team.service;
 import java.util.List;
 import java.util.Optional;
 
+import com.brakit.event.TournamentEvents;
 import com.brakit.match.model.MatchStatus;
 import com.brakit.match.repository.MatchRepository;
 import com.brakit.match.service.exception.BracketLocked;
@@ -34,6 +35,7 @@ public class TeamService {
 	@Inject TeamMemberRepository memberRepository;
 	@Inject MatchRepository matchRepository;
 	@Inject TournamentService tournamentService;
+	@Inject TournamentEvents events;
 
 	public List<TeamResponse> listTeams(Long tournamentId, Optional<Long> viewerId) {
 		tournamentService.getVisible(tournamentId, viewerId);
@@ -62,6 +64,7 @@ public class TeamService {
 				.map(m -> memberRepository.save(MemberRequestMapper.toModel(m, savedTeam.getId())))
 				.map(MemberResponseMapper::toResponse)
 				.toList();
+		events.bracketChanged(tournamentId);
 		return TeamResponseMapper.toResponse(savedTeam, members);
 	}
 
@@ -73,7 +76,9 @@ public class TeamService {
 		requireNotInMatchInProgress(team.getId());
 		team.rename(request.name());
 		requireUniqueName(team, tournamentId);
-		return TeamResponseMapper.toResponse(teamRepository.save(team));
+		var saved = teamRepository.save(team);
+		events.bracketChanged(tournamentId);
+		return TeamResponseMapper.toResponse(saved);
 	}
 
 	@Transactional
@@ -84,7 +89,11 @@ public class TeamService {
 		if (!teamRepository.deleteByIdInTournament(teamId, tournamentId)) {
 			throw new TeamNotFound(teamId);
 		}
+		events.bracketChanged(tournamentId);
 	}
+
+	// Team changes reach the screens as bracket-changed, which makes them reload the matches (which carry
+	// the team names) and the ranking (which lists every team, even before the bracket exists)
 
 	// A team id from another tournament is reported as not found
 	public Team getInTournament(Long tournamentId, Long teamId) {

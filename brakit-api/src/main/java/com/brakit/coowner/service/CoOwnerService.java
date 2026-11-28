@@ -6,6 +6,7 @@ import com.brakit.auth.dto.response.UserResponse;
 import com.brakit.auth.dto.response.UserResponseMapper;
 import com.brakit.auth.service.exception.UserNotFound;
 import com.brakit.coowner.dto.request.AddCoOwnerRequest;
+import com.brakit.event.TournamentEvents;
 import com.brakit.coowner.service.exception.AlreadyTournamentOwner;
 import com.brakit.coowner.service.exception.CoOwnerNotFound;
 import com.brakit.tournament.repository.TournamentRepository;
@@ -23,6 +24,7 @@ public class CoOwnerService {
 	@Inject TournamentService tournamentService;
 	@Inject TournamentRepository tournamentRepository;
 	@Inject UserRepository userRepository;
+	@Inject TournamentEvents events;
 
 	public List<UserResponse> listCoOwners(Long tournamentId, Long userId) {
 		var tournament = tournamentService.getManaged(tournamentId, userId);
@@ -42,6 +44,8 @@ public class CoOwnerService {
 			throw new AlreadyTournamentOwner(email);
 		}
 		tournamentRepository.save(tournament);
+		// The new co-owner's viewerRole changes
+		events.tournamentUpdated(tournament);
 		return UserResponseMapper.toResponse(user);
 	}
 
@@ -52,5 +56,7 @@ public class CoOwnerService {
 			throw new CoOwnerNotFound(coOwnerId);
 		}
 		tournamentRepository.save(tournament);
+		// The removed co-owner's viewerRole changes, and a private tournament's stream closes for them
+		events.tournamentUpdated(tournament);
 	}
 }

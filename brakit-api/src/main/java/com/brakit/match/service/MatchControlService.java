@@ -3,6 +3,7 @@ package com.brakit.match.service;
 import java.time.Instant;
 import java.util.List;
 
+import com.brakit.event.TournamentEvents;
 import com.brakit.match.dto.request.ResultRequest;
 import com.brakit.match.dto.request.ScoreIncrementRequest;
 import com.brakit.match.dto.request.ScoreRequest;
@@ -18,6 +19,7 @@ import com.brakit.match.service.exception.InvalidMatchState;
 import com.brakit.match.service.exception.TeamNotInMatch;
 import com.brakit.tournament.model.TiebreakMode;
 import com.brakit.tournament.model.Tournament;
+import com.brakit.tournament.model.TournamentStatus;
 import com.brakit.tournament.repository.TournamentRepository;
 import com.brakit.tournament.service.TournamentService;
 
@@ -35,6 +37,7 @@ public class MatchControlService {
 	@Inject TournamentService tournamentService;
 	@Inject MatchService matchService;
 	@Inject BracketFormats bracketFormats;
+	@Inject TournamentEvents events;
 
 	@Transactional
 	public MatchResponse start(Long tournamentId, Long matchId, Long userId) {
@@ -44,8 +47,9 @@ public class MatchControlService {
 			throw InvalidMatchState.notScheduled(matchId);
 		}
 		requireBothTeams(match);
+		var statusBefore = tournament.getStatus();
 		match.start(Instant.now(), tournament.getSettings().matchDurationSeconds());
-		tournamentRepository.save(tournament.markInProgress());
+		saveTournament(tournament.markInProgress(), statusBefore);
 		return respond(match);
 	}
 
@@ -158,7 +162,7 @@ public class MatchControlService {
 				throw InvalidMatchState.nextMatchStarted(matchId);
 			}
 			nextMatch.placeTeam(slot.side(), request.winnerId());
-			matchRepository.save(nextMatch);
+			respond(nextMatch);
 		}
 		// Correcting the final updates the champion; the tournament stays finished
 		return respond(match);
@@ -183,6 +187,7 @@ public class MatchControlService {
 	// The single path every match end goes through: records the result, stops the timer, moves the
 	// winner to the next match or, after the final, finishes the tournament
 	private Match finish(Tournament tournament, Match match, Long winnerId, ResultType type) {
+		var statusBefore = tournament.getStatus();
 		match.finish(winnerId, type, Instant.now());
 		tournament.markInProgress();
 		bracketFormats.of(tournament.getSettings().format())
@@ -190,9 +195,9 @@ public class MatchControlService {
 				.ifPresentOrElse(slot -> {
 					var next = matchRepository.getAt(tournament.getId(), slot.round(), slot.position()).orElseThrow();
 					next.placeTeam(slot.side(), winnerId);
-					matchRepository.save(next);
+					respond(next);
 				}, tournament::finish);
-		tournamentRepository.save(tournament);
+		saveTournament(tournament, statusBefore);
 		return match;
 	}
 
@@ -226,8 +231,19 @@ public class MatchControlService {
 		}
 	}
 
+	// Saves the tournament and, when a match moved it to another status (RN03), announces it
+	private void saveTournament(Tournament tournament, TournamentStatus statusBefore) {
+		tournamentRepository.save(tournament);
+		if (tournament.getStatus() != statusBefore) {
+			events.tournamentUpdated(tournament);
+		}
+	}
+
+	// Saves a changed match and announces it once the transaction commits
 	private MatchResponse respond(Match match) {
 		var saved = matchRepository.save(match);
-		return matchService.toResponses(saved.getTournamentId(), List.of(saved)).getFirst();
+		var response = matchService.toResponses(saved.getTournamentId(), List.of(saved)).getFirst();
+		events.matchUpdated(response);
+		return response;
 	}
 }
