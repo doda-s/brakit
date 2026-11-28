@@ -2,6 +2,7 @@ package com.brakit.match.service;
 
 import java.util.List;
 
+import com.brakit.event.TournamentEvents;
 import com.brakit.match.dto.response.MatchResponse;
 import com.brakit.match.format.BracketFormats;
 import com.brakit.match.repository.MatchRepository;
@@ -26,6 +27,7 @@ public class BracketService {
 	@Inject TournamentService tournamentService;
 	@Inject MatchService matchService;
 	@Inject BracketFormats bracketFormats;
+	@Inject TournamentEvents events;
 
 	@Transactional
 	public List<MatchResponse> generateBracket(Long tournamentId, Long userId) {
@@ -39,7 +41,9 @@ public class BracketService {
 			throw new NotEnoughTeams(teamIds.size());
 		}
 		var matches = bracketFormats.of(tournament.getSettings().format()).generate(tournamentId, teamIds);
-		return matchService.toResponses(tournamentId, matchRepository.saveAll(matches));
+		var saved = matchRepository.saveAll(matches);
+		events.bracketChanged(tournamentId);
+		return matchService.toResponses(tournamentId, saved);
 	}
 
 	// Deletes every match and result, which also clears the disqualifications (RF04.3)
@@ -49,6 +53,11 @@ public class BracketService {
 		if (matchRepository.deleteAllInTournament(tournamentId) == 0) {
 			throw new BracketNotGenerated(tournamentId);
 		}
+		var statusBefore = tournament.getStatus();
 		tournamentRepository.save(tournament.resetToScheduled());
+		events.bracketChanged(tournamentId);
+		if (tournament.getStatus() != statusBefore) {
+			events.tournamentUpdated(tournament);
+		}
 	}
 }

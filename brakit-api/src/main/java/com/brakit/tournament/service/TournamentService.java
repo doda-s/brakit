@@ -2,6 +2,7 @@ package com.brakit.tournament.service;
 
 import java.util.Optional;
 
+import com.brakit.event.TournamentEvents;
 import com.brakit.match.repository.MatchRepository;
 import com.brakit.match.service.exception.BracketLocked;
 import com.brakit.pagination.Page;
@@ -29,6 +30,7 @@ public class TournamentService {
 	@Inject TournamentRepository tournamentRepository;
 	@Inject TeamRepository teamRepository;
 	@Inject MatchRepository matchRepository;
+	@Inject TournamentEvents events;
 
 	public Page<TournamentResponse> listTournaments(Optional<Long> viewerId, int page, int size) {
 		return tournamentRepository.getVisiblePage(viewerId, page, size)
@@ -61,6 +63,7 @@ public class TournamentService {
 			throw new TeamCountLimitBelowTeamCount(model.getTeamCountLimit(), teamCount);
 		}
 		var saved = tournamentRepository.save(model);
+		events.tournamentUpdated(saved);
 		return TournamentResponseMapper.toResponse(saved, Optional.of(userId));
 	}
 
@@ -68,6 +71,7 @@ public class TournamentService {
 	public void deleteTournament(Long id, Long userId) {
 		getCreated(id, userId);
 		tournamentRepository.deleteById(id);
+		events.tournamentDeleted(id);
 	}
 
 	// A private tournament is reported as not found to anyone but its owners, so its existence isn't leaked
