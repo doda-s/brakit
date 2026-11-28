@@ -2,6 +2,8 @@ package com.brakit.tournament.service;
 
 import java.util.Optional;
 
+import com.brakit.match.repository.MatchRepository;
+import com.brakit.match.service.exception.BracketLocked;
 import com.brakit.pagination.Page;
 import com.brakit.team.repository.TeamRepository;
 import com.brakit.tournament.dto.request.CreateTournamentRequest;
@@ -26,6 +28,7 @@ public class TournamentService {
 	
 	@Inject TournamentRepository tournamentRepository;
 	@Inject TeamRepository teamRepository;
+	@Inject MatchRepository matchRepository;
 
 	public Page<TournamentResponse> listTournaments(Optional<Long> viewerId, int page, int size) {
 		return tournamentRepository.getVisiblePage(viewerId, page, size)
@@ -45,9 +48,14 @@ public class TournamentService {
 
 	@Transactional
 	public TournamentResponse updateTournament(Long id, UpdateTournamentRequest request, Long userId) {
-		// Locked so a team created concurrently can't push the count past a lowered limit
-		var model = getManagedForUpdate(id, userId)
-				.apply(UpdateTournamentRequestMapper.toModel(request));
+		// Locked so a team created concurrently can't push the count past a lowered limit,
+		// and a bracket generated concurrently can't miss a rule change
+		var model = getManagedForUpdate(id, userId);
+		var update = UpdateTournamentRequestMapper.toModel(request);
+		if (!model.keepsBracketRules(update) && matchRepository.existsInTournament(id)) {
+			throw BracketLocked.settings();
+		}
+		model.apply(update);
 		var teamCount = teamRepository.countInTournament(id);
 		if (teamCount > model.getTeamCountLimit()) {
 			throw new TeamCountLimitBelowTeamCount(model.getTeamCountLimit(), teamCount);
