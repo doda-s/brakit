@@ -420,18 +420,31 @@ class TournamentResourceTest {
 			.get("/api/tournaments")
 		.then()
 			.statusCode(200)
-			.body("content.id", hasItems((int) publicId))
-			.body("content.id", not(hasItems((int) privateId)))
 			.body("content.visibility", everyItem(equalTo("PUBLIC")));
 
+		// Other test classes create many tournaments, so look where the newest ones sit: the list is
+		// ordered by id, and the private tournament, the newest, is hidden from anyone but its owner
+		int anonymousTotal = given().get("/api/tournaments").then().extract().jsonPath().getInt("totalElements");
 		given()
-			.auth().oauth2(otherToken)
-			.queryParam("size", 100)
+			.queryParam("page", anonymousTotal - 1)
+			.queryParam("size", 1)
 		.when()
 			.get("/api/tournaments")
 		.then()
 			.statusCode(200)
-			.body("content.id", not(hasItems((int) privateId)));
+			.body("content.id", contains((int) publicId));
+
+		int strangerTotal = given().auth().oauth2(otherToken)
+			.get("/api/tournaments").then().extract().jsonPath().getInt("totalElements");
+		given()
+			.auth().oauth2(otherToken)
+			.queryParam("page", strangerTotal - 1)
+			.queryParam("size", 1)
+		.when()
+			.get("/api/tournaments")
+		.then()
+			.statusCode(200)
+			.body("content.id", contains((int) publicId));
 
 		// The list is ordered by id, so the newest tournaments sit on the last page
 		int total = authenticated()
@@ -457,5 +470,222 @@ class TournamentResourceTest {
 			.statusCode(400)
 			.body("message", containsString("page"))
 			.body("message", containsString("size"));
+	}
+
+	@Test
+	void createAppliesDefaultSettings() {
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body(VALID_BODY)
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(201)
+			.body("format", equalTo("SINGLE_ELIMINATION"))
+			.body("pointsPerWin", equalTo(3))
+			.body("forfeitWinnerScore", equalTo(3))
+			.body("forfeitLoserScore", equalTo(0))
+			.body("tiebreakMode", equalTo("AUTOMATIC"))
+			.body("matchDurationSeconds", equalTo(300))
+			.body("status", equalTo("SCHEDULED"));
+	}
+
+	@Test
+	void createAcceptsCustomSettings() {
+		long id = authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"name": "Copa", "description": "d", "visibility": "PUBLIC", "teamCountLimit": 2,
+				 "format": "SINGLE_ELIMINATION", "pointsPerWin": 2, "forfeitWinnerScore": 5,
+				 "forfeitLoserScore": 1, "tiebreakMode": "MANUAL", "matchDurationSeconds": 120}
+				""")
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(201)
+			.extract().jsonPath().getLong("id");
+
+		given()
+		.when()
+			.get("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(200)
+			.body("teamCountLimit", equalTo(2))
+			.body("pointsPerWin", equalTo(2))
+			.body("forfeitWinnerScore", equalTo(5))
+			.body("forfeitLoserScore", equalTo(1))
+			.body("tiebreakMode", equalTo("MANUAL"))
+			.body("matchDurationSeconds", equalTo(120))
+			.body("status", equalTo("SCHEDULED"));
+	}
+
+	@Test
+	void rejectsTeamCountLimitBelowTwo() {
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"name": "Copa", "description": "d", "visibility": "PUBLIC", "teamCountLimit": 1}
+				""")
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(400)
+			.body("message", containsString("teamCountLimit"));
+
+		long id = createTournament();
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("{\"teamCountLimit\": 1}")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(400)
+			.body("message", containsString("teamCountLimit"));
+	}
+
+	@Test
+	void rejectsOutOfRangeSettings() {
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"name": "Copa", "description": "d", "visibility": "PUBLIC", "teamCountLimit": 8,
+				 "pointsPerWin": 0, "forfeitWinnerScore": -1, "forfeitLoserScore": -2, "matchDurationSeconds": 0}
+				""")
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(400)
+			.body("message", containsString("pointsPerWin"))
+			.body("message", containsString("forfeitWinnerScore"))
+			.body("message", containsString("forfeitLoserScore"))
+			.body("message", containsString("matchDurationSeconds"));
+
+		long id = createTournament();
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"pointsPerWin": 0, "forfeitLoserScore": -1, "matchDurationSeconds": -5}
+				""")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(400)
+			.body("message", containsString("pointsPerWin"))
+			.body("message", containsString("forfeitLoserScore"))
+			.body("message", containsString("matchDurationSeconds"));
+
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("{\"tiebreakMode\": \"COIN_FLIP\"}")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(400);
+	}
+
+	@Test
+	void rejectsForfeitScoreThatDoesNotFavorTheWinner() {
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"name": "Copa", "description": "d", "visibility": "PUBLIC", "teamCountLimit": 8,
+				 "forfeitWinnerScore": 2, "forfeitLoserScore": 2}
+				""")
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(400)
+			.body("message", equalTo("Forfeit score 2 x 2 must favor the winner."));
+
+		// Checked against the default winner score of 3
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"name": "Copa", "description": "d", "visibility": "PUBLIC", "teamCountLimit": 8,
+				 "forfeitLoserScore": 4}
+				""")
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(400)
+			.body("message", equalTo("Forfeit score 3 x 4 must favor the winner."));
+
+		// And on update, against the stored loser score
+		long id = createTournament();
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("{\"forfeitWinnerScore\": 0}")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(400)
+			.body("message", equalTo("Forfeit score 0 x 0 must favor the winner."));
+
+		given()
+		.when()
+			.get("/api/tournaments/{id}", id)
+		.then()
+			.body("forfeitWinnerScore", equalTo(3));
+	}
+
+	@Test
+	void updatesSettingsPartially() {
+		long id = createTournament();
+
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"pointsPerWin": 2, "tiebreakMode": "MANUAL"}
+				""")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(200)
+			.body("name", equalTo("Copa"))
+			.body("teamCountLimit", equalTo(8))
+			.body("pointsPerWin", equalTo(2))
+			.body("tiebreakMode", equalTo("MANUAL"))
+			.body("forfeitWinnerScore", equalTo(3))
+			.body("forfeitLoserScore", equalTo(0))
+			.body("matchDurationSeconds", equalTo(300));
+
+		// Both forfeit scores move together, so the new pair is checked as a whole
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"forfeitWinnerScore": 10, "forfeitLoserScore": 5, "matchDurationSeconds": 600}
+				""")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(200)
+			.body("pointsPerWin", equalTo(2))
+			.body("forfeitWinnerScore", equalTo(10))
+			.body("forfeitLoserScore", equalTo(5))
+			.body("matchDurationSeconds", equalTo(600));
+	}
+
+	@Test
+	void statusCannotBeSetThroughTheApi() {
+		long id = authenticated()
+			.contentType(ContentType.JSON)
+			.body("""
+				{"name": "Copa", "description": "d", "visibility": "PUBLIC", "teamCountLimit": 8, "status": "FINISHED"}
+				""")
+		.when()
+			.post("/api/tournaments")
+		.then()
+			.statusCode(201)
+			.body("status", equalTo("SCHEDULED"))
+			.extract().jsonPath().getLong("id");
+
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("{\"status\": \"IN_PROGRESS\"}")
+		.when()
+			.put("/api/tournaments/{id}", id)
+		.then()
+			.statusCode(200)
+			.body("status", equalTo("SCHEDULED"));
 	}
 }

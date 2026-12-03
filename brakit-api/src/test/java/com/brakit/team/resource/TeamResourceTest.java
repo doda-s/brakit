@@ -423,15 +423,7 @@ class TeamResourceTest {
 		long tournamentId = createTournament("PUBLIC", 4);
 		createTeam(tournamentId, "Alfa");
 		createTeam(tournamentId, "Beta");
-
-		authenticated()
-			.contentType(ContentType.JSON)
-			.body("{\"teamCountLimit\": 1}")
-		.when()
-			.put("/api/tournaments/{id}", tournamentId)
-		.then()
-			.statusCode(409)
-			.body("message", equalTo("Team count limit 1 is below the 2 teams already registered."));
+		createTeam(tournamentId, "Gama");
 
 		authenticated()
 			.contentType(ContentType.JSON)
@@ -439,8 +431,17 @@ class TeamResourceTest {
 		.when()
 			.put("/api/tournaments/{id}", tournamentId)
 		.then()
+			.statusCode(409)
+			.body("message", equalTo("Team count limit 2 is below the 3 teams already registered."));
+
+		authenticated()
+			.contentType(ContentType.JSON)
+			.body("{\"teamCountLimit\": 3}")
+		.when()
+			.put("/api/tournaments/{id}", tournamentId)
+		.then()
 			.statusCode(200)
-			.body("teamCountLimit", equalTo(2));
+			.body("teamCountLimit", equalTo(3));
 	}
 
 	@Test

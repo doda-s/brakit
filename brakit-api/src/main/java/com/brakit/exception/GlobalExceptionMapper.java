@@ -9,10 +9,23 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import com.brakit.auth.service.exception.EmailAlreadyRegistered;
 import com.brakit.auth.service.exception.InvalidCredentials;
 import com.brakit.auth.service.exception.UserNotFound;
+import com.brakit.coowner.service.exception.AlreadyTournamentOwner;
+import com.brakit.coowner.service.exception.CoOwnerNotFound;
+import com.brakit.match.service.exception.BracketAlreadyGenerated;
+import com.brakit.match.service.exception.BracketLocked;
+import com.brakit.match.service.exception.BracketNotGenerated;
+import com.brakit.match.service.exception.IncoherentResult;
+import com.brakit.match.service.exception.InvalidMatchState;
+import com.brakit.match.service.exception.MatchNotFound;
+import com.brakit.match.service.exception.NotEnoughTeams;
+import com.brakit.match.service.exception.TeamInMatchInProgress;
+import com.brakit.match.service.exception.TeamNotInMatch;
 import com.brakit.member.service.exception.MemberNotFound;
 import com.brakit.team.service.exception.TeamNameAlreadyTaken;
 import com.brakit.team.service.exception.TeamNotFound;
 import com.brakit.team.service.exception.TournamentFull;
+import com.brakit.tournament.service.exception.InvalidForfeitScore;
+import com.brakit.tournament.service.exception.NotTournamentCreator;
 import com.brakit.tournament.service.exception.NotTournamentOwner;
 import com.brakit.tournament.service.exception.TeamCountLimitBelowTeamCount;
 import com.brakit.tournament.service.exception.TournamentNotFound;
@@ -36,6 +49,71 @@ public class GlobalExceptionMapper {
 		return RestResponse.status(
 			RestResponse.Status.FORBIDDEN,
 			new ErrorResponse(403, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper
+	public RestResponse<ErrorResponse> mapNotTournamentCreator(NotTournamentCreator e) {
+		return RestResponse.status(
+			RestResponse.Status.FORBIDDEN,
+			new ErrorResponse(403, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper
+	public RestResponse<ErrorResponse> mapAlreadyTournamentOwner(AlreadyTournamentOwner e) {
+		return RestResponse.status(
+			RestResponse.Status.CONFLICT,
+			new ErrorResponse(409, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper
+	public RestResponse<ErrorResponse> mapCoOwnerNotFound(CoOwnerNotFound e) {
+		return RestResponse.status(
+			RestResponse.Status.NOT_FOUND,
+			new ErrorResponse(404, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper
+	public RestResponse<ErrorResponse> mapInvalidForfeitScore(InvalidForfeitScore e) {
+		return RestResponse.status(
+			RestResponse.Status.BAD_REQUEST,
+			new ErrorResponse(400, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper
+	public RestResponse<ErrorResponse> mapMatchNotFound(MatchNotFound e) {
+		return RestResponse.status(
+			RestResponse.Status.NOT_FOUND,
+			new ErrorResponse(404, e.getMessage())
+		);
+	}
+
+	@ServerExceptionMapper({ TeamNotInMatch.class, IncoherentResult.class })
+	public RestResponse<ErrorResponse> mapInvalidMatchRequest(RuntimeException e) {
+		return RestResponse.status(
+			RestResponse.Status.BAD_REQUEST,
+			new ErrorResponse(400, e.getMessage())
+		);
+	}
+
+	// Bracket and match state conflicts: generated twice, reset without one, too few teams, frozen
+	// changes, and match actions that its current state doesn't allow
+	@ServerExceptionMapper({
+		BracketAlreadyGenerated.class,
+		BracketNotGenerated.class,
+		NotEnoughTeams.class,
+		BracketLocked.class,
+		TeamInMatchInProgress.class,
+		InvalidMatchState.class
+	})
+	public RestResponse<ErrorResponse> mapBracketConflict(RuntimeException e) {
+		return RestResponse.status(
+			RestResponse.Status.CONFLICT,
+			new ErrorResponse(409, e.getMessage())
 		);
 	}
 

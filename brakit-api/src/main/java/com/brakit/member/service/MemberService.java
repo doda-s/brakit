@@ -40,24 +40,30 @@ public class MemberService {
 
 	@Transactional
 	public MemberResponse createMember(Long tournamentId, Long teamId, MemberRequest request, Long userId) {
-		tournamentService.getOwned(tournamentId, userId);
+		// Locked so the team can't enter a match in progress while its members change
+		tournamentService.getManagedForUpdate(tournamentId, userId);
 		teamService.getInTournament(tournamentId, teamId);
+		teamService.requireNotInMatchInProgress(teamId);
 		var member = MemberRequestMapper.toModel(request, teamId);
 		return MemberResponseMapper.toResponse(memberRepository.save(member));
 	}
 
 	@Transactional
 	public MemberResponse updateMember(Long tournamentId, Long teamId, Long memberId, MemberRequest request, Long userId) {
-		tournamentService.getOwned(tournamentId, userId);
+		// Locked so the team can't enter a match in progress while its members change
+		tournamentService.getManagedForUpdate(tournamentId, userId);
 		teamService.getInTournament(tournamentId, teamId);
+		teamService.requireNotInMatchInProgress(teamId);
 		var member = getInTeam(teamId, memberId).replace(request.name(), request.role());
 		return MemberResponseMapper.toResponse(memberRepository.save(member));
 	}
 
 	@Transactional
 	public void deleteMember(Long tournamentId, Long teamId, Long memberId, Long userId) {
-		tournamentService.getOwned(tournamentId, userId);
+		// Locked so the team can't enter a match in progress while its members change
+		tournamentService.getManagedForUpdate(tournamentId, userId);
 		teamService.getInTournament(tournamentId, teamId);
+		teamService.requireNotInMatchInProgress(teamId);
 		if (!memberRepository.deleteByIdInTeam(memberId, teamId)) {
 			throw new MemberNotFound(memberId);
 		}
