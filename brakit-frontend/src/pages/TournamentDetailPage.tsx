@@ -228,6 +228,21 @@ export const TournamentDetailPage: React.FC = () => {
               </p>
             )}
 
+            {!hasBracket && isFull && isOwner && (
+              <p className="text-sm text-gray-500">
+                Limite de {tournament.teamCountLimit} times atingido. Para adicionar mais times, aumente o
+                máximo em{' '}
+                <Button
+                  variant="link"
+                  className="h-auto p-0 align-baseline text-blue-600"
+                  onClick={() => navigate(`/tournaments/${id}/edit`)}
+                >
+                  Editar torneio
+                </Button>
+                .
+              </p>
+            )}
+
             {teams.length === 0 ? (
               <Card>
                 <CardContent className="pt-6 text-center">
