@@ -37,7 +37,7 @@ function shutdown() {
 process.on('SIGINT', shutdown)
 process.on('SIGTERM', shutdown)
 
-// 1) Mock API on port 8080 (matches VITE_API_URL=http://localhost:8080/api).
+// 1) Mock API on port 8080 (the Vite dev server proxies /api to it, see vite.config.ts).
 // Launch node directly (no shell) so a node path containing spaces works on Windows.
 run('mock-api', process.execPath, [join(__dirname, 'mock-server.mjs')])
 

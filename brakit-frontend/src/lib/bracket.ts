@@ -13,7 +13,7 @@ export function roundName(round: number, total: number): string {
   return `Rodada ${round}`
 }
 
-export function groupByRound(matches: Match[]): Match[][] {
+export function groupByRound<T extends Match>(matches: T[]): T[][] {
   const total = totalRounds(matches)
   return Array.from({ length: total }, (_, i) =>
     matches
@@ -45,7 +45,21 @@ export function getChampion(
   return { id: final.winnerId, name: name ?? '' }
 }
 
+// Partida seguinte da chave: (r, p) alimenta (r+1, p/2)
+export function nextMatchOf<T extends Match>(match: T, matches: T[]): T | undefined {
+  return matches.find(
+    (m) => m.round === match.round + 1 && m.position === Math.floor(match.position / 2),
+  )
+}
+
 export const isReady = (m: Match) => m.team1Id != null && m.team2Id != null
+
+// RN08: corrigível enquanto a próxima partida não começou (a final sempre pode); bye não
+export function canCorrect<T extends Match>(match: T, matches: T[]): boolean {
+  if (match.status !== 'FINISHED' || match.resultType === 'BYE') return false
+  const next = nextMatchOf(match, matches)
+  return !next || next.status === 'SCHEDULED'
+}
 
 export const statusLabel: Record<Match['status'], string> = {
   SCHEDULED: 'Agendada',
@@ -55,7 +69,14 @@ export const statusLabel: Record<Match['status'], string> = {
 
 export const resultLabel: Record<MatchResultType, string> = {
   SCORE: 'Placar',
-  MANUAL: 'Decisão do árbitro',
-  DISQUALIFICATION: 'W.O. (desqualificação)',
-  BYE: 'Avanço direto',
+  MANUAL: 'Decisão dos donos',
+  DISQUALIFICATION: 'W.O. (desclassificação ou desistência)',
+  BYE: 'Avanço direto (bye)',
+}
+
+// Rótulo de estado que considera a prorrogação
+export function matchStatusLabel(m: Match): string {
+  if (m.status === 'IN_PROGRESS' && m.overtime) return 'Morte súbita'
+  if (m.status === 'FINISHED' && m.overtime) return 'Encerrada na prorrogação'
+  return statusLabel[m.status]
 }

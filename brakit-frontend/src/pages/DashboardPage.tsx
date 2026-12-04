@@ -7,6 +7,7 @@ import { Plus, Settings, LogOut } from 'lucide-react'
 import { Tournament } from '@/types'
 import { tournamentService } from '@/lib/services'
 import { getErrorMessage } from '@/lib/errors'
+import { tournamentStatusLabel } from '@/lib/rules'
 
 const PAGE_SIZE = 12
 
@@ -55,8 +56,8 @@ export const DashboardPage: React.FC = () => {
     }
   }, [page])
 
-  const isOwner = (tournament: Tournament) =>
-    !!user && tournament.ownerId === user.id
+  // viewerRole vem do backend: criador ou co-dono
+  const isOwner = (tournament: Tournament) => !!tournament.viewerRole
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -159,8 +160,13 @@ export const DashboardPage: React.FC = () => {
                     </p>
                     <p className="mt-2 text-xs uppercase tracking-wide text-gray-400">
                       {tournament.visibility === 'PUBLIC' ? 'Público' : 'Privado'}{' '}
-                      - limite de {tournament.teamCountLimit} times
-                      {isOwner(tournament) ? ' - seu torneio' : ''}
+                      - limite de {tournament.teamCountLimit} times -{' '}
+                      {tournamentStatusLabel[tournament.status]}
+                      {tournament.viewerRole === 'CREATOR'
+                        ? ' - criador'
+                        : tournament.viewerRole === 'CO_OWNER'
+                          ? ' - co-dono'
+                          : ''}
                     </p>
                     <div className="mt-4 flex gap-2">
                       <Button

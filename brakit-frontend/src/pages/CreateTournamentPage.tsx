@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ArrowLeft } from 'lucide-react'
 import { tournamentService } from '@/lib/services'
 import { getErrorMessage } from '@/lib/errors'
+import { DEFAULT_RULES_FORM, RulesForm, formToRules, validateRules } from '@/lib/rules'
+import { TournamentRulesFields } from '@/components/custom/TournamentRulesFields'
 
 export const CreateTournamentPage: React.FC = () => {
   const [name, setName] = React.useState('')
@@ -16,21 +18,30 @@ export const CreateTournamentPage: React.FC = () => {
     'PUBLIC',
   )
   const [maxTeams, setMaxTeams] = React.useState('8')
+  const [rules, setRules] = React.useState<RulesForm>(DEFAULT_RULES_FORM)
   const [isLoading, setIsLoading] = React.useState(false)
   const [error, setError] = React.useState('')
   const navigate = useNavigate()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setIsLoading(true)
     setError('')
+
+    const rulesError = validateRules(rules)
+    if (rulesError) {
+      setError(rulesError)
+      return
+    }
+    setIsLoading(true)
 
     try {
       const { data } = await tournamentService.create({
-        name,
-        description,
+        name: name.trim(),
+        description: description.trim(),
         visibility,
         teamCountLimit: parseInt(maxTeams),
+        format: 'SINGLE_ELIMINATION',
+        ...formToRules(rules),
       })
       navigate(`/tournaments/${data.id}`)
     } catch (err) {
@@ -66,7 +77,7 @@ export const CreateTournamentPage: React.FC = () => {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
               {error && (
-                <div className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
                 </div>
               )}
@@ -101,7 +112,7 @@ export const CreateTournamentPage: React.FC = () => {
                   <Input
                     id="maxTeams"
                     type="number"
-                    min="1"
+                    min="2"
                     value={maxTeams}
                     onChange={(e) => setMaxTeams(e.target.value)}
                     required
@@ -123,6 +134,8 @@ export const CreateTournamentPage: React.FC = () => {
                   <option value="PRIVATE">Privado</option>
                 </select>
               </div>
+
+              <TournamentRulesFields value={rules} onChange={setRules} />
 
               <div className="flex gap-3 pt-4">
                 <Button type="submit" disabled={isLoading} className="flex-1">

@@ -12,12 +12,10 @@ import {
   tournamentService,
 } from '@/lib/services'
 import { getErrorMessage } from '@/lib/errors'
-import { useAuth } from '@/hooks/useAuth'
 
 export const TeamDetailPage: React.FC = () => {
   const { id, teamId } = useParams<{ id: string; teamId: string }>()
   const navigate = useNavigate()
-  const { user } = useAuth()
   const [tournament, setTournament] = React.useState<Tournament | null>(null)
   const [team, setTeam] = React.useState<Team | null>(null)
   const [members, setMembers] = React.useState<TeamMember[]>([])
@@ -34,7 +32,8 @@ export const TeamDetailPage: React.FC = () => {
   const [editingId, setEditingId] = React.useState<number | null>(null)
   const [editDraft, setEditDraft] = React.useState({ name: '', role: '' })
 
-  const isOwner = !!user && !!tournament && tournament.ownerId === user.id
+  // Criador e co-donos (papel informado pelo backend)
+  const isOwner = !!tournament?.viewerRole
 
   React.useEffect(() => {
     if (!id || !teamId) {

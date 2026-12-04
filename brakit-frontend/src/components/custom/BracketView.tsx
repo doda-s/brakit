@@ -1,10 +1,11 @@
 import React from 'react'
-import { Match } from '@/types'
-import { groupByRound, roundName, statusLabel } from '@/lib/bracket'
+import { groupByRound, matchStatusLabel, roundName } from '@/lib/bracket'
+import { LiveMatch } from '@/lib/timer'
+import { MatchClock } from '@/components/custom/MatchClock'
 import { cn } from '@/lib/utils'
 
 interface Props {
-  matches: Match[]
+  matches: LiveMatch[]
   // Modo telão: fundo escuro, alto contraste e fontes grandes (RNF02)
   tv?: boolean
 }
@@ -53,16 +54,14 @@ export const BracketView: React.FC<Props> = ({ matches, tv = false }) => {
             <div className="flex flex-1 flex-col justify-around gap-4">
               {roundMatches.map((match) => {
                 const finished = match.status === 'FINISHED'
-                const showScore =
-                  match.status !== 'SCHEDULED' && match.resultType !== 'BYE'
+                const isBye = match.resultType === 'BYE'
+                const showScore = match.status !== 'SCHEDULED' && !isBye
                 return (
                   <div
                     key={match.id}
                     className={cn(
                       'overflow-hidden rounded-lg border',
-                      tv
-                        ? 'border-gray-600 bg-gray-800 text-white'
-                        : 'border-gray-200 bg-white',
+                      tv ? 'border-gray-600 bg-gray-800 text-white' : 'border-gray-200 bg-white',
                       match.status === 'IN_PROGRESS' &&
                         (tv ? 'border-red-400 ring-2 ring-red-400' : 'border-red-300 ring-1 ring-red-300'),
                     )}
@@ -77,9 +76,7 @@ export const BracketView: React.FC<Props> = ({ matches, tv = false }) => {
                     />
                     <div className={tv ? 'border-t border-gray-600' : 'border-t border-gray-100'} />
                     <Side
-                      name={
-                        match.resultType === 'BYE' ? 'Avanço direto' : match.team2Name
-                      }
+                      name={isBye ? 'Avanço direto' : match.team2Name}
                       score={match.team2Score}
                       winner={finished && match.winnerId === match.team2Id}
                       loser={finished && match.winnerId !== match.team2Id && match.team2Id != null}
@@ -88,11 +85,13 @@ export const BracketView: React.FC<Props> = ({ matches, tv = false }) => {
                     />
                     <div
                       className={cn(
-                        'px-3 py-1 text-xs',
+                        'flex items-center justify-between gap-2 px-3 py-1 text-xs',
                         tv ? 'bg-gray-900 text-gray-300' : 'bg-gray-50 text-gray-500',
+                        match.overtime && match.status === 'IN_PROGRESS' && 'font-semibold text-red-500',
                       )}
                     >
-                      {statusLabel[match.status]}
+                      <span>{matchStatusLabel(match)}</span>
+                      {!isBye && <MatchClock match={match} tv={false} />}
                     </div>
                   </div>
                 )

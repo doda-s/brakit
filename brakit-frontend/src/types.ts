@@ -1,4 +1,9 @@
 export type TournamentVisibility = 'PUBLIC' | 'PRIVATE'
+export type TournamentFormat = 'SINGLE_ELIMINATION'
+export type TiebreakMode = 'AUTOMATIC' | 'MANUAL'
+export type TournamentStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'FINISHED'
+// Papel de quem consulta: null para anônimos e terceiros
+export type TournamentRole = 'CREATOR' | 'CO_OWNER' | null
 
 // Usuário
 export interface User {
@@ -15,6 +20,14 @@ export interface Tournament {
   visibility: TournamentVisibility
   teamCountLimit: number
   ownerId: number
+  format: TournamentFormat
+  pointsPerWin: number
+  forfeitWinnerScore: number
+  forfeitLoserScore: number
+  tiebreakMode: TiebreakMode
+  matchDurationSeconds: number
+  status: TournamentStatus
+  viewerRole: TournamentRole
 }
 
 export interface PageResponse<T> {
@@ -44,6 +57,13 @@ export interface TeamMember {
   role: string | null
 }
 
+// Co-dono do torneio
+export interface CoOwner {
+  id: number
+  name: string
+  email: string
+}
+
 // Partida do chaveamento (mata-mata simples)
 export type MatchStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'FINISHED'
 export type MatchResultType = 'SCORE' | 'MANUAL' | 'DISQUALIFICATION' | 'BYE'
@@ -60,8 +80,16 @@ export interface Match {
   team1Score: number
   team2Score: number
   status: MatchStatus
+  // A partida entrou em prorrogação (morte súbita); continua true depois de encerrada
+  overtime: boolean
   winnerId: number | null
   resultType: MatchResultType | null
+  // Referência do cronômetro (copiada do torneio ao iniciar); null antes de iniciar
+  durationSeconds: number | null
+  timerElapsedMs: number
+  // null = pausado ou encerrado
+  timerRunningSince: string | null
+  serverTime: string
 }
 
 // Ranking
@@ -105,14 +133,25 @@ export interface TokenResponse {
   expiresIn: number
 }
 
-export interface CreateTournamentRequest {
+// Regras de partida; todas opcionais na criação (o backend assume os padrões)
+export interface TournamentRules {
+  format?: TournamentFormat
+  pointsPerWin?: number
+  forfeitWinnerScore?: number
+  forfeitLoserScore?: number
+  tiebreakMode?: TiebreakMode
+  matchDurationSeconds?: number
+}
+
+export interface CreateTournamentRequest extends TournamentRules {
   name: string
   description: string
   visibility: TournamentVisibility
   teamCountLimit: number
 }
 
-export interface UpdateTournamentRequest {
+// Atualização parcial: o que ficar de fora mantém o valor atual
+export interface UpdateTournamentRequest extends TournamentRules {
   name?: string
   description?: string
   visibility?: TournamentVisibility
@@ -131,4 +170,13 @@ export interface CreateTeamRequest {
 
 export interface UpdateTeamRequest {
   name: string
+}
+
+export interface ScoreRequest {
+  team1Score: number
+  team2Score: number
+}
+
+export interface ResultRequest extends ScoreRequest {
+  winnerId: number
 }

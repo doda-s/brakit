@@ -1,11 +1,10 @@
 import React from 'react'
 import { useParams } from 'react-router-dom'
-import { matchService } from '@/lib/services'
 import { currentRound, getChampion, groupByRound, roundName } from '@/lib/bracket'
-import { usePolling } from '@/hooks/usePolling'
-import { useTournamentName } from '@/hooks/useTournamentName'
+import { LiveMatch } from '@/lib/timer'
+import { useTournamentLive } from '@/hooks/useTournamentLive'
+import { MatchClock } from '@/components/custom/MatchClock'
 import { TvLayout } from '@/components/custom/TvLayout'
-import { Match } from '@/types'
 import { cn } from '@/lib/utils'
 
 const Team: React.FC<{ name: string | null; score: number; show: boolean; win: boolean }> = ({
@@ -16,18 +15,13 @@ const Team: React.FC<{ name: string | null; score: number; show: boolean; win: b
 }) => (
   <div className={cn('flex items-center justify-between gap-6 text-4xl font-bold', win && 'text-green-300')}>
     <span className="truncate">{name ?? 'A definir'}</span>
-    {show && <span className="tabular-nums text-5xl">{score}</span>}
+    {show && <span className="text-5xl tabular-nums">{score}</span>}
   </div>
 )
 
 export const RoundPreviewPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
-  const { name, error } = useTournamentName(id)
-  const { data: matches } = usePolling(
-    async () => (await matchService.getByTournament(id!)).data,
-    3000,
-    !!id && !error,
-  )
+  const { tournament, matches, error, connected } = useTournamentLive(id)
 
   const body = () => {
     if (!matches) return <p className="text-2xl text-gray-300">Carregando...</p>
@@ -38,9 +32,7 @@ export const RoundPreviewPage: React.FC = () => {
     const champion = getChampion(matches)
     if (champion) {
       return (
-        <p className="text-center text-6xl font-extrabold text-yellow-300">
-          Campeão: {champion.name}
-        </p>
+        <p className="text-center text-6xl font-extrabold text-yellow-300">Campeão: {champion.name}</p>
       )
     }
 
@@ -50,8 +42,11 @@ export const RoundPreviewPage: React.FC = () => {
     const current = round ? rounds[round - 1].filter((m) => m.resultType !== 'BYE') : []
 
     // Próximos: demais partidas ainda não encerradas, das rodadas seguintes
-    const upcoming: Match[] = round
-      ? rounds.slice(round).flat().filter((m) => m.status !== 'FINISHED')
+    const upcoming: LiveMatch[] = round
+      ? rounds
+          .slice(round)
+          .flat()
+          .filter((m) => m.status !== 'FINISHED')
       : []
 
     return (
@@ -83,8 +78,23 @@ export const RoundPreviewPage: React.FC = () => {
                   show={m.status !== 'SCHEDULED'}
                   win={m.status === 'FINISHED' && m.winnerId === m.team2Id}
                 />
-                {m.status === 'IN_PROGRESS' && (
-                  <p className="text-center text-xl font-semibold text-red-300">Em andamento</p>
+                {m.status !== 'SCHEDULED' && (
+                  <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+                    <MatchClock match={m} tv />
+                    {m.status === 'IN_PROGRESS' && (
+                      <span
+                        className={cn(
+                          'text-xl font-semibold',
+                          m.overtime ? 'animate-pulse text-red-300' : 'text-red-300',
+                        )}
+                      >
+                        {m.overtime ? 'Morte súbita' : 'Em andamento'}
+                      </span>
+                    )}
+                    {m.status === 'FINISHED' && m.overtime && (
+                      <span className="text-xl text-gray-300">Decidida na prorrogação</span>
+                    )}
+                  </div>
                 )}
               </div>
             ))}
@@ -111,7 +121,12 @@ export const RoundPreviewPage: React.FC = () => {
   }
 
   return (
-    <TvLayout title="Round atual" subtitle={name} error={error}>
+    <TvLayout
+      title="Round atual"
+      subtitle={tournament?.name}
+      error={tournament ? undefined : error}
+      connected={connected}
+    >
       {body()}
     </TvLayout>
   )

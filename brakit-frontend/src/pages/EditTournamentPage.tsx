@@ -6,15 +6,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { tournamentService } from '@/lib/services'
+import { matchService, tournamentService } from '@/lib/services'
 import { getErrorMessage } from '@/lib/errors'
-import { useAuth } from '@/hooks/useAuth'
-import { TournamentVisibility } from '@/types'
+import { RulesForm, formToRules, rulesToForm, validateRules } from '@/lib/rules'
+import { TournamentRulesFields } from '@/components/custom/TournamentRulesFields'
+import { Tournament, TournamentVisibility, UpdateTournamentRequest } from '@/types'
 
 export const EditTournamentPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const [original, setOriginal] = React.useState<Tournament | null>(null)
+  const [hasBracket, setHasBracket] = React.useState(false)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isSaving, setIsSaving] = React.useState(false)
   const [error, setError] = React.useState('')
@@ -24,6 +26,7 @@ export const EditTournamentPage: React.FC = () => {
     visibility: 'PUBLIC' as TournamentVisibility,
     teamCountLimit: '8',
   })
+  const [rules, setRules] = React.useState<RulesForm | null>(null)
 
   React.useEffect(() => {
     if (!id) {
@@ -34,63 +37,81 @@ export const EditTournamentPage: React.FC = () => {
 
     let isMounted = true
 
-    const loadTournament = async () => {
+    const load = async () => {
       setIsLoading(true)
       setError('')
 
       try {
-        const { data } = await tournamentService.getById(id)
-        if (!isMounted) {
-          return
-        }
+        const [{ data }, { data: matches }] = await Promise.all([
+          tournamentService.getById(id),
+          matchService.getByTournament(id),
+        ])
+        if (!isMounted) return
 
-        if (user && data.ownerId !== user.id) {
+        // Só os donos (criador e co-donos) editam
+        if (!data.viewerRole) {
           navigate(`/tournaments/${id}`, { replace: true })
           return
         }
 
+        setOriginal(data)
+        setHasBracket(matches.length > 0)
         setForm({
           name: data.name,
           description: data.description,
           visibility: data.visibility,
           teamCountLimit: String(data.teamCountLimit),
         })
+        setRules(rulesToForm(data))
       } catch (err) {
         if (isMounted) {
-          setError(
-            getErrorMessage(err, 'Não foi possível carregar o torneio para edição.'),
-          )
+          setError(getErrorMessage(err, 'Não foi possível carregar o torneio para edição.'))
         }
       } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
+        if (isMounted) setIsLoading(false)
       }
     }
 
-    loadTournament()
+    load()
 
     return () => {
       isMounted = false
     }
-  }, [id, user, navigate])
+  }, [id, navigate])
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!id) {
+    if (!id || !original || !rules) return
+
+    setError('')
+    const rulesError = validateRules(rules)
+    if (rulesError) {
+      setError(rulesError)
       return
     }
-
     setIsSaving(true)
-    setError('')
+
+    // Depois da chave, limite de times e regras de resultado são travados (409): só enviamos o que mudou
+    const next = formToRules(rules)
+    const payload: UpdateTournamentRequest = {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      visibility: form.visibility,
+      matchDurationSeconds: next.matchDurationSeconds,
+    }
+    const limit = Number(form.teamCountLimit)
+    if (limit !== original.teamCountLimit) payload.teamCountLimit = limit
+    if (next.pointsPerWin !== original.pointsPerWin) payload.pointsPerWin = next.pointsPerWin
+    if (next.forfeitWinnerScore !== original.forfeitWinnerScore) {
+      payload.forfeitWinnerScore = next.forfeitWinnerScore
+    }
+    if (next.forfeitLoserScore !== original.forfeitLoserScore) {
+      payload.forfeitLoserScore = next.forfeitLoserScore
+    }
+    if (next.tiebreakMode !== original.tiebreakMode) payload.tiebreakMode = next.tiebreakMode
 
     try {
-      await tournamentService.update(id, {
-        name: form.name,
-        description: form.description,
-        visibility: form.visibility,
-        teamCountLimit: Number(form.teamCountLimit),
-      })
+      await tournamentService.update(id, payload)
       navigate(`/tournaments/${id}`)
     } catch (err) {
       setError(getErrorMessage(err, 'Não foi possível salvar as alterações.'))
@@ -99,11 +120,16 @@ export const EditTournamentPage: React.FC = () => {
     }
   }
 
-  if (isLoading) {
+  if (isLoading || !rules) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <div className="flex items-center justify-center py-20">
-          <p>Carregando edição...</p>
+        <div className="flex flex-col items-center justify-center gap-4 py-20">
+          <p>{error || 'Carregando edição...'}</p>
+          {error && (
+            <Button variant="outline" onClick={() => navigate(`/tournaments/${id}`)}>
+              Voltar
+            </Button>
+          )}
         </div>
       </div>
     )
@@ -113,17 +139,11 @@ export const EditTournamentPage: React.FC = () => {
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-          <Button
-            variant="ghost"
-            onClick={() => navigate(`/tournaments/${id}`)}
-            className="mb-4 gap-2"
-          >
+          <Button variant="ghost" onClick={() => navigate(`/tournaments/${id}`)} className="mb-4 gap-2">
             <ArrowLeft className="h-4 w-4" />
             Voltar
           </Button>
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900">
-            Editar Torneio
-          </h1>
+          <h1 className="text-3xl font-bold tracking-tight text-gray-900">Editar Torneio</h1>
         </div>
       </header>
 
@@ -135,7 +155,7 @@ export const EditTournamentPage: React.FC = () => {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
               {error && (
-                <div className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div role="alert" className="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
                 </div>
               )}
@@ -145,9 +165,7 @@ export const EditTournamentPage: React.FC = () => {
                 <Input
                   id="name"
                   value={form.name}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, name: event.target.value }))
-                  }
+                  onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
                   required
                 />
               </div>
@@ -160,10 +178,7 @@ export const EditTournamentPage: React.FC = () => {
                   rows={4}
                   value={form.description}
                   onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      description: event.target.value,
-                    }))
+                    setForm((current) => ({ ...current, description: event.target.value }))
                   }
                 />
               </div>
@@ -174,13 +189,11 @@ export const EditTournamentPage: React.FC = () => {
                   <Input
                     id="teamCountLimit"
                     type="number"
-                    min="1"
+                    min="2"
                     value={form.teamCountLimit}
+                    disabled={hasBracket}
                     onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        teamCountLimit: event.target.value,
-                      }))
+                      setForm((current) => ({ ...current, teamCountLimit: event.target.value }))
                     }
                     required
                   />
@@ -205,15 +218,13 @@ export const EditTournamentPage: React.FC = () => {
                 </div>
               </div>
 
+              <TournamentRulesFields value={rules} onChange={setRules} locked={hasBracket} />
+
               <div className="flex gap-3 pt-2">
                 <Button type="submit" className="flex-1" disabled={isSaving}>
                   {isSaving ? 'Salvando...' : 'Salvar alterações'}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate(`/tournaments/${id}`)}
-                >
+                <Button type="button" variant="outline" onClick={() => navigate(`/tournaments/${id}`)}>
                   Cancelar
                 </Button>
               </div>
